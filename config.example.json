@@ -9,13 +9,13 @@
     ""
   ],
   "SUPPLIER_NAMES": [
-    "Юг Торг",
-    "КМТ",
-    "Innotek",
-    "Baustoff",
-    "Protovar",
-    "Terra Incognita",
-    "Zakupus"
+    "Постачальник 1",
+    "Постачальник 2",
+    "Постачальник 3",
+    "SupplierFour",
+    "Постачальник 5",
+    "Постачальник 6",
+    "SupplierSeven"
   ],
   "BLACKLIST": [],
   "PROM_FEED_URL": "",
@@ -42,10 +42,10 @@
   "SANITY_CHECK": true,
   "MIN_TOTAL_RATIO": 0.85,
   "MIN_SUPPLIER_RATIO": 0.5,
-  "ZAKUPUS_MAX_FINAL_PRICE_UAH": null,
+  "SUPPLIER_SEVEN_MAX_FINAL_PRICE_UAH": null,
   "DESCRIPTION_MAX_CHARS": 1000,
   "MAX_XLSX_BYTES": 51380224,
-  "BAUSTOFF_ID": "",
-  "YUGTORG_FEED_URL": "",
+  "SUPPLIER_FOUR_ID": "",
+  "SUPPLIER_ONE_FEED_URL": "",
   "FORBIDDEN_PATTERN": ""
 }

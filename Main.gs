@@ -3,7 +3,7 @@ const CONFIG = loadPortfolioConfig_();
 const BLACKLIST_SET = new Set(CONFIG.BLACKLIST);
 
 const FORBIDDEN_RE = CONFIG.FORBIDDEN_PATTERN ? new RegExp(CONFIG.FORBIDDEN_PATTERN, 'i') : /(?!) /;
-const BAUSTOFF_ID = CONFIG.BAUSTOFF_ID;
+const SUPPLIER_FOUR_ID = CONFIG.SUPPLIER_FOUR_ID;
 
 const STATE_KEYS = [
   "status", "prepStage", "prepTries", "sourceIndex", "sourceRow", "headers",
@@ -200,7 +200,7 @@ function continueExportUnlocked_(executionStartedAt) {
 
   let srcCache = null;
   let workCache = null;
-  let yugtorgGate = null;
+  let supplierOneGate = null;
 
   while (sourceIndex < CONFIG.SPREADSHEET_IDS.length) {
     if (Date.now() - runStart > maxMs) {
@@ -210,9 +210,9 @@ function continueExportUnlocked_(executionStartedAt) {
     }
 
     const name = CONFIG.SUPPLIER_NAMES[sourceIndex] || ("Постачальник " + (sourceIndex + 1));
-    const isZakupus = name === "Zakupus";
-    if (isZakupus && (priceColIdx < 0 || discountColIdx < 0)) {
-      failRun_(props, "Zakupus: не знайдено колонки ціни або знижки", currentSheetId);
+    const isSupplierSeven = name === "SupplierSeven";
+    if (isSupplierSeven && (priceColIdx < 0 || discountColIdx < 0)) {
+      failRun_(props, "SupplierSeven: не знайдено колонки ціни або знижки", currentSheetId);
       return;
     }
 
@@ -243,15 +243,15 @@ function continueExportUnlocked_(executionStartedAt) {
 
     const rowsToRead = Math.min(CONFIG.BATCH_SIZE, lastRow - sourceRow);
     const rawData = sourceSheet.getRange(sourceRow + 1, 1, rowsToRead, lastCol).getValues();
-    if (name === "Юг Торг") {
-      if (!yugtorgGate) yugtorgGate = loadYugtorgExportGate_();
-      rawData.forEach(row => applyYugtorgExportGate_(row, yugtorgGate));
+    if (name === "Постачальник 1") {
+      if (!supplierOneGate) supplierOneGate = loadSupplierOneExportGate_();
+      rawData.forEach(row => applySupplierOneExportGate_(row, supplierOneGate));
     }
 
     const identityRows = rawData.map(row => normalizeSupplierIds_(name, row[0], identityRules));
     const identitiesChanged = rawData.some((row, index) =>
       String(row[24] ?? '') !== identityRows[index][0] || String(row[25] ?? '') !== identityRows[index][1]);
-    if (identitiesChanged && name !== 'Юг Торг') sourceSheet.getRange(sourceRow + 1, 25, rowsToRead, 2).setNumberFormat('@').setValues(identityRows);
+    if (identitiesChanged && name !== 'Постачальник 1') sourceSheet.getRange(sourceRow + 1, 25, rowsToRead, 2).setNumberFormat('@').setValues(identityRows);
     rawData.forEach((row, index) => { [row[24], row[25]] = identityRows[index]; });
 
     const missingIdentities = [];
@@ -281,20 +281,20 @@ function continueExportUnlocked_(executionStartedAt) {
 
       if (!String(row[0] ?? '').trim()) { skippedRowsEmpty++; return; }
 
-      if (isZakupus) {
+      if (isSupplierSeven) {
 
         if (!String(row[14] ?? "").trim()) return;
         const price = Number(String(row[priceColIdx] ?? "").trim().replace(",", "."));
         const discount = Number(String(row[discountColIdx] ?? "").trim().replace(",", "."));
         const finalPrice = price - discount;
         if (!Number.isFinite(finalPrice) || discount < 0 || finalPrice <= 0 ||
-            finalPrice > CONFIG.ZAKUPUS_MAX_FINAL_PRICE_UAH) return;
+            finalPrice > CONFIG.SUPPLIER_SEVEN_MAX_FINAL_PRICE_UAH) return;
       }
 
       const forbiddenText = [row[1], row[2], row[3], row[4], row[18]].map(v => String(v || '').toLowerCase()).join(' ');
       if (FORBIDDEN_RE.test(forbiddenText)) { skippedRowsBlacklist++; return; }
 
-      if (CONFIG.SPREADSHEET_IDS[sourceIndex] === BAUSTOFF_ID && priceColIdx !== -1) {
+      if (CONFIG.SPREADSHEET_IDS[sourceIndex] === SUPPLIER_FOUR_ID && priceColIdx !== -1) {
         const price = Number(String(row[priceColIdx] ?? "").trim().replace(",", "."));
         if (!Number.isFinite(price) || price <= 0) return;
         row[priceColIdx] = Math.round(price);
@@ -308,21 +308,21 @@ function continueExportUnlocked_(executionStartedAt) {
       }
 
       const availability = String(row[15] ?? '').trim();
-      const isZakupusPreorder = isZakupus && /^(3|21|!)$/.test(availability);
-      if (name !== "Юг Торг" && availability !== "+" && !isZakupusPreorder) { skippedRowsOutOfStock++; return; }
+      const isSupplierSevenPreorder = isSupplierSeven && /^(3|21|!)$/.test(availability);
+      if (name !== "Постачальник 1" && availability !== "+" && !isSupplierSevenPreorder) { skippedRowsOutOfStock++; return; }
 
       const aligned = Array(headers.length).fill("");
       for (let c = 0; c < Math.min(row.length, headers.length); c++) aligned[c] = row[c];
 
-      if (isZakupus) {
+      if (isSupplierSeven) {
         const notes = String(aligned[32] || '').split(',').map(note => note.trim());
         aligned[32] = notes.filter(note => note && note !== 'Під замовлення: 1–3 робочі дні' &&
           note !== 'Під замовлення: 2–3 тижні').join(', ');
-        if (isZakupusPreorder) {
+        if (isSupplierSevenPreorder) {
           aligned[15] = '+';
           aligned[16] = '';
           aligned[21] = '';
-          aligned[37] = 'Закупка 1–3 дні';
+          aligned[37] = 'Постачальник 1–3 дні';
         }
       }
 
@@ -561,7 +561,7 @@ function publishFinalizedExport_(props) {
   }
   let url;
   try {
-    refreshYugtorgBeforePublish_(sheetId, counts);
+    refreshSupplierOneBeforePublish_(sheetId, counts);
     url = uploadToGCS_(sheetId, CONFIG.GCS_BUCKET, CONFIG.GCS_FILE_NAME);
   } catch (error) {
     failRun_(props, 'Публікація не вдалась: ' + error.message, sheetId);
@@ -978,7 +978,7 @@ function manualCleanup() {
 
 function sendSummaryEmail_(fileIds, fileNames, totalRows, supplierCounts, skippedBlacklist, skippedOutOfStock, skippedEmpty) {
   const props = PropertiesService.getScriptProperties();
-  let fileList = (props.getProperty("yugtorgStockExportSummary") || "") + "\n" + (props.getProperty("lastExportIssueSummary") || "") + "\n\n";
+  let fileList = (props.getProperty("supplierOneStockExportSummary") || "") + "\n" + (props.getProperty("lastExportIssueSummary") || "") + "\n\n";
   fileIds.forEach((link, i) => { fileList += fileNames[i] + "\n" + link + "\n\n"; });
 
   let supplierStats = "По постачальниках (рядків у файлі):\n";
@@ -988,7 +988,7 @@ function sendSummaryEmail_(fileIds, fileNames, totalRows, supplierCounts, skippe
   });
 
   const body = "Скрипт закінчив роботу.\n\n" +
-    "Потрапить на Prom: " + totalRows + " рядків (Юг Торг включає явне зняття відсутніх товарів; інші — в наявності та під замовлення)\n\n" +
+    "Потрапить на Prom: " + totalRows + " рядків (Постачальник 1 включає явне зняття відсутніх товарів; інші — в наявності та під замовлення)\n\n" +
     supplierStats +
     "\nПропущено: чорний список/заборонені — " + skippedBlacklist +
     ", немає в наявності — " + skippedOutOfStock +
@@ -1144,22 +1144,22 @@ function recordExportIssues_(props, result) {
   return url;
 }
 
-function loadYugtorgExportGate_() {
+function loadSupplierOneExportGate_() {
   const gate = { ok: false, flags: {}, stock: new Map(), reason: '' };
   try {
     const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_IDS[0]);
-    const entries = ss.getDeveloperMetadata().filter(m => m.getKey() === 'YUGTORG_STOCK_HEALTH_V1');
+    const entries = ss.getDeveloperMetadata().filter(m => m.getKey() === 'SUPPLIER_ONE_STOCK_HEALTH_V1');
     if (entries.length !== 1) throw new Error('нет подтверждения свежести остатков');
     const health = JSON.parse(entries[0].getValue());
     const age = Date.now() - Date.parse(health.at);
     if (health.status !== 'ok' || !Number.isFinite(age) || age < 0 || age > 2 * 60 * 60 * 1000)
       throw new Error('остатки не подтверждены или старше 2 часов');
-    const response = UrlFetchApp.fetch(CONFIG.YUGTORG_FEED_URL, { muteHttpExceptions: true });
+    const response = UrlFetchApp.fetch(CONFIG.SUPPLIER_ONE_FEED_URL, { muteHttpExceptions: true });
     if (response.getResponseCode() !== 200) throw new Error('XML HTTP ' + response.getResponseCode());
-    gate.flags = parseYugtorgExportFlags_(response.getContentText('UTF-8'));
+    gate.flags = parseSupplierOneExportFlags_(response.getContentText('UTF-8'));
     const sh = ss.getSheetByName('Лист1');
     const n = sh.getLastRow() - 1;
-    if (n < 1) throw new Error('пустая таблица Юг Торг');
+    if (n < 1) throw new Error('пустая таблица Постачальник 1');
 
     const skus = sh.getRange(2, 1, n, 1).getValues();
     const stock = sh.getRange(2, 16, n, 2).getValues();
@@ -1169,20 +1169,20 @@ function loadYugtorgExportGate_() {
       const safeQty = stock[i][0] === '+' && Number.isFinite(qty) && qty >= 1 ? Math.floor(qty) : 0;
       gate.stock.set(sku, gate.stock.has(sku) ? Math.min(gate.stock.get(sku), safeQty) : safeQty);
     });
-    const latestEntries = ss.getDeveloperMetadata().filter(m => m.getKey() === 'YUGTORG_STOCK_HEALTH_V1');
+    const latestEntries = ss.getDeveloperMetadata().filter(m => m.getKey() === 'SUPPLIER_ONE_STOCK_HEALTH_V1');
     if (latestEntries.length !== 1) throw new Error('подтверждение остатков изменилось');
     const latest = JSON.parse(latestEntries[0].getValue());
     if (latest.status !== 'ok' || latest.at !== health.at) throw new Error('остатки изменились во время проверки');
     gate.ok = true;
   } catch (e) {
     gate.reason = String(e.message);
-    console.error('Юг Торг: наличие закрыто в экспорте: ' + gate.reason);
+    console.error('Постачальник 1: наличие закрыто в экспорте: ' + gate.reason);
   }
   return gate;
 }
 
-function parseYugtorgExportFlags_(xml) {
-  if (!xml || !/<\/offers>/.test(xml) || !/<\/yml_catalog>\s*$/.test(xml)) throw new Error('неполный XML Юг Торг');
+function parseSupplierOneExportFlags_(xml) {
+  if (!xml || !/<\/offers>/.test(xml) || !/<\/yml_catalog>\s*$/.test(xml)) throw new Error('неполный XML Постачальник 1');
   const flags = {}; let match, count = 0;
   const offers = /<offer\b([^>]*)>/g;
   while ((match = offers.exec(xml)) !== null) {
@@ -1190,14 +1190,14 @@ function parseYugtorgExportFlags_(xml) {
     const pattern = /([\w:-]+)\s*=\s*(["'])(.*?)\2/g;
     while ((attr = pattern.exec(match[1])) !== null) attrs[attr[1]] = attr[3];
     const id = String(attrs.id || '').trim();
-    if (!/^\d+$/.test(id) || Object.prototype.hasOwnProperty.call(flags, id)) throw new Error('некорректный ID XML Юг Торг');
+    if (!/^\d+$/.test(id) || Object.prototype.hasOwnProperty.call(flags, id)) throw new Error('некорректный ID XML Постачальник 1');
     flags[id] = attrs.available === 'true'; count++;
   }
-  if (!count) throw new Error('пустой XML Юг Торг');
+  if (!count) throw new Error('пустой XML Постачальник 1');
   return flags;
 }
 
-function applyYugtorgExportGate_(row, gate) {
+function applySupplierOneExportGate_(row, gate) {
   const sku = String(row[0] ?? '').trim();
   const qty = Math.min(Math.floor(Number(row[16]) || 0), gate.stock.get(sku) || 0);
   if (!gate.ok || gate.flags[sku] !== true || String(row[15]).trim() !== '+' || qty < 1) {
@@ -1205,10 +1205,10 @@ function applyYugtorgExportGate_(row, gate) {
   } else { row[15] = '+'; row[16] = qty; }
 }
 
-function refreshYugtorgBeforePublish_(sheetId, counts) {
+function refreshSupplierOneBeforePublish_(sheetId, counts) {
   const n = counts[0] || 0;
   if (!n) return;
-  const gate = loadYugtorgExportGate_();
+  const gate = loadSupplierOneExportGate_();
   const sh = SpreadsheetApp.openById(sheetId).getSheets()[0];
   const skus = sh.getRange(2, 1, n, 1).getValues();
   const stock = sh.getRange(2, 16, n, 2).getValues();
@@ -1222,14 +1222,14 @@ function refreshYugtorgBeforePublish_(sheetId, counts) {
   let available = 0;
   rows.forEach(row => {
     if (!String(row[25]).startsWith('supplier-v2-' + CONFIG.SPREADSHEET_IDS[0] + '-') || !String(row[0]).startsWith(prefix))
-      throw new Error('Юг Торг: неверный владелец строки перед публикацией');
+      throw new Error('Постачальник 1: неверный владелец строки перед публикацией');
     row[0] = String(row[0]).slice(prefix.length);
-    applyYugtorgExportGate_(row, gate);
+    applySupplierOneExportGate_(row, gate);
     if (row[15] === '+') available++;
   });
   sh.getRange(2, 16, n, 2).setValues(rows.map(r => [r[15], r[16]]));
   SpreadsheetApp.flush();
-  PropertiesService.getScriptProperties().setProperty('yugtorgStockExportSummary',
-    'Юг Торг: подтверждено наличие ' + available + ', нет в наличии ' + (n - available) +
+  PropertiesService.getScriptProperties().setProperty('supplierOneStockExportSummary',
+    'Постачальник 1: подтверждено наличие ' + available + ', нет в наличии ' + (n - available) +
     (gate.ok ? '' : '; защита: ' + gate.reason));
 }
